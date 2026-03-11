@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ORBIT Search Engine</title>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Google+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* =============================================================================
+           CSS Variables & Global Styles
+           ============================================================================= */
+        
+        :root {
+            /* Google-inspired color palette */
+            --bg-primary: #ffffff;
+            --bg-secondary: #f8f9fa;
+            --border-light: #e8eaed;
+            --border-medium: #dadce0;
+            --accent-blue: #4285f4;
+            --accent-blue-dim: rgba(66,133,244,0.08);
+            --accent-blue-glow: rgba(66,133,244,0.15);
+            --text-primary: #202124;
+            --text-secondary: #5f6368;
+            --text-tertiary: #9aa0a6;
+            --shadow-light: 0 1px 6px rgba(32,33,36,0.1);
+            --shadow-medium: 0 1px 6px rgba(66,133,244,0.2);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        body {
+            background: var(--bg-primary);
+            font-family: 'Roboto', 'Arial', sans-serif;
+            color: var(--text-primary);
+            cursor: default;
+        }
+
+        /* =============================================================================
+           Canvas & Visualization Styles
+           ============================================================================= */
+        
+        #canvas-root {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+        }
+
+        #world {
+            position: absolute;
+            transform-origin: 0 0;
+            will-change: transform;
+        }
+
+        #svg-layer {
+            position: absolute;
+            left: -8000px;
+            top: -8000px;
+            width: 16000px;
+            height: 16000px;
+            pointer-events: none;
+            overflow: visible;
+        }
+
+        .edge {
+            fill: none;
+            stroke: var(--border-medium);
+            stroke-width: 1.5;
+            stroke-dasharray: 6 10;
+            animation: dashMove 20s linear infinite;
+        }
+
+        .edge.child {
+            stroke: rgba(66,133,244,0.3);
+        }
+
+        @keyframes dashMove {
+            to {
+                stroke-dashoffset: -320;
+            }
+        }
+
+        /* =============================================================================
+           Search Node Styles
+           ============================================================================= */
+        
+        .qnode {
+            position: absolute;
+            width: 360px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-medium);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: var(--shadow-light);
+            animation: nodeAppear 0.5s cubic-bezier(0.34,1.56,0.64,1) both;
+        }
+
+        @keyframes nodeAppear {
+            from {
+                opacity: 0;
+                transform: scale(0.6);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .qnode.root {
+            border-color: var(--accent-blue);
+            box-shadow: var(--shadow-medium);
+        }
+
+        /* Node Header */
+        .qnode-header {
+            padding: 14px 16px 0;
+        }
+
+        .qnode-label {
+            font-size: 9px;
+            letter-spacing: 0.2em;
+            color: var(--text-tertiary);
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+
+        .qnode-query {
+            font-family: 'Google Sans', 'Roboto', sans-serif;
+            font-weight: 500;
+            font-size: 16px;
+            color: var(--text-primary);
+            line-height: 1.3;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border-light);
+        }
+
+        /* Tab Navigation */
+        .tab-bar {
+            display: flex;
+            padding: 0 6px;
+            gap: 2px;
+            margin: 8px 0;
+        }
+
+        .tab {
+            flex: 1;
+            padding: 8px 4px;
+            font-size: 11px;
+            text-align: center;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: var(--text-secondary);
+        }
+
+        .tab.active {
+            background: var(--accent-blue-dim);
+            color: var(--accent-blue);
+            font-weight: 500;
+        }
+
+        .tab:hover:not(.active) {
+            background: var(--bg-secondary);
+        }
+
+        /* Result Panels */
+        .panels {
+            position: relative;
+            height: 200px;
+        }
+
+        .tab-panel {
+            position: absolute;
+            inset: 0;
+            padding: 12px 16px;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: opacity 0.3s, transform 0.3s;
+            pointer-events: none;
+        }
+
+        .tab-panel.active {
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+
+        .result-url {
+            font-size: 12px;
+            color: var(--accent-blue);
+            margin-bottom: 8px;
+            word-break: break-all;
+        }
+
+        .result-snippet {
+            font-size: 13px;
+            line-height: 1.4;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+        }
+
+        /* Follow-up Search */
+        .followup-area {
+            border-top: 1px solid var(--border-light);
+            padding-top: 10px;
+        }
+
+        .followup-area-label {
+            font-size: 10px;
+            color: var(--text-tertiary);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .followup-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .followup-input {
+            flex: 1;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-light);
+            border-radius: 4px;
+            padding: 6px 8px;
+            font-size: 12px;
+            color: var(--text-primary);
+            caret-color: var(--accent-blue);
+            outline: none;
+            resize: none;
+            line-height: 1.5;
+            transition: border-color 0.2s;
+        }
+
+        .followup-input::placeholder {
+            color: var(--text-tertiary);
+        }
+
+        .followup-input:focus {
+            border-color: var(--accent-blue);
+        }
+
+        .followup-btn {
+            background: var(--accent-blue);
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            padding: 6px 12px;
+            font-family: 'Roboto', sans-serif;
+            font-weight: 500;
+            font-size: 11px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: opacity 0.15s;
+            margin-top: 1px;
+        }
+
+        .followup-btn:hover {
+            opacity: 0.8;
+        }
+
+        /* =============================================================================
+           Landing Page Styles
+           ============================================================================= */
+        
+        #landing {
+            position: fixed;
+            inset: 0;
+            z-index: 80;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 28px;
+            transition: opacity 0.5s, transform 0.5s;
+        }
+
+        #landing.gone {
+            opacity: 0;
+            transform: scale(1.08);
+            pointer-events: none;
+        }
+
+        .landing-logo {
+            font-family: 'Google Sans', 'Roboto', sans-serif;
+            font-weight: 400;
+            font-size: 72px;
+            color: var(--text-primary);
+            letter-spacing: -0.03em;
+            line-height: 1;
+        }
+
+        .landing-tagline {
+            font-size: 11px;
+            color: var(--text-tertiary);
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+            margin-top: -16px;
+        }
+
+        .landing-form {
+            display: flex;
+            gap: 8px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-light);
+            border-radius: 24px;
+            padding: 8px 8px 8px 18px;
+            width: min(520px, 90vw);
+            box-shadow: var(--shadow-light);
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .landing-form:focus-within {
+            border-color: var(--accent-blue);
+            box-shadow: var(--shadow-medium);
+        }
+
+        #landing-input {
+            flex: 1;
+            background: none;
+            border: none;
+            outline: none;
+            font-family: 'Roboto', sans-serif;
+            font-size: 16px;
+            color: var(--text-primary);
+            caret-color: var(--accent-blue);
+        }
+
+        #landing-input::placeholder {
+            color: var(--text-tertiary);
+            font-size: 12px;
+        }
+
+        #landing-btn {
+            background: var(--accent-blue);
+            color: #fff;
+            border: none;
+            border-radius: 20px;
+            padding: 10px 24px;
+            font-family: 'Roboto', sans-serif;
+            font-weight: 500;
+            font-size: 14px;
+            cursor: pointer;
+            transition: opacity 0.15s;
+        }
+
+        #landing-btn:hover {
+            opacity: 0.8;
+        }
+
+        /* =============================================================================
+           Top Navigation Bar
+           ============================================================================= */
+        
+        #topbar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 60;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 20px;
+            background: rgba(255,255,255,0.95);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border-light);
+            transform: translateY(-100%);
+            transition: transform 0.4s cubic-bezier(0.32,0,0.05,1);
+        }
+
+        #topbar.show {
+            transform: translateY(0);
+        }
+
+        .tb-logo {
+            font-family: 'Google Sans', 'Roboto', sans-serif;
+            font-weight: 400;
+            font-size: 16px;
+            color: var(--text-primary);
+            letter-spacing: 0.06em;
+        }
+
+        .tb-form {
+            display: flex;
+            gap: 7px;
+            align-items: center;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-medium);
+            border-radius: 8px;
+            padding: 6px 7px 6px 14px;
+            flex: 1;
+            max-width: 400px;
+            transition: border-color 0.2s;
+        }
+
+        .tb-form:focus-within {
+            border-color: var(--accent-blue);
+        }
+
+        #tb-input {
+            flex: 1;
+            background: none;
+            border: none;
+            outline: none;
+            font-family: 'Roboto', sans-serif;
+            font-size: 14px;
+            color: var(--text-primary);
+            caret-color: var(--accent-blue);
+        }
+
+        #tb-input::placeholder {
+            color: var(--text-tertiary);
+        }
+
+        /* =============================================================================
+           Loading State
+           ============================================================================= */
+        
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 120px;
+            color: var(--text-tertiary);
+            font-size: 12px;
+        }
+
+        .loading::after {
+            content: '';
+            width: 16px;
+            height: 16px;
+            margin-left: 8px;
+            border: 2px solid var(--border-light);
+            border-top-color: var(--accent-blue);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- =============================================================================
+       Canvas Container for Visualization
+       ============================================================================= -->
+    
+    <div id="canvas-root">
+        <div id="world">
+            <svg id="svg-layer"></svg>
+        </div>
+    </div>
+
+    <!-- =============================================================================
+       Landing Page Interface
+       ============================================================================= -->
+    
+    <div id="landing">
+        <div class="landing-logo">ORBIT</div>
+        <div class="landing-tagline">Visual Search Engine</div>
+        <form class="landing-form" onsubmit="return handleLandingSubmit(event)">
+            <input id="landing-input" type="text" placeholder="Search the web..." autocomplete="off">
+            <button id="landing-btn" type="submit">Search</button>
+        </form>
+    </div>
+
+    <!-- =============================================================================
+       Top Navigation Bar
+       ============================================================================= -->
+    
+    <div id="topbar">
+        <div class="tb-logo">ORBIT</div>
+        <form class="tb-form" onsubmit="return handleTopbarSubmit(event)">
+            <input id="tb-input" type="text" placeholder="Search..." autocomplete="off">
+        </form>
+    </div>
+
+    <!-- =============================================================================
+       JavaScript Application Logic
+       ============================================================================= -->
+    
+    <script>
+        /**
+         * ORBIT Search Engine - Frontend Application
+         * ==========================================
+         * 
+         * A visual search engine interface that creates node-based
+         * search result exploration using DuckDuckGo API.
+         * 
+         * @author Isabella Andrade
+         * @course CS 178
+         * @date March 2026
+         */
+
+        // =============================================================================
+        // Global State Management
+        // =============================================================================
+
+        const app = {
+            nodes: [],
+            edges: [],
+            scale: 1,
+            tx: 0,
+            ty: 0,
+            isDragging: false,
+            dragStart: { x: 0, y: 0 },
+            columnX: 0,
+            started: false
+        };
+
+        // DOM Elements
+        const elements = {
+            landing: document.getElementById('landing'),
+            topbar: document.getElementById('topbar'),
+            world: document.getElementById('world'),
+            svgLayer: document.getElementById('svg-layer'),
+            landingInput: document.getElementById('landing-input'),
+            tbInput: document.getElementById('tb-input')
+        };
+
+        // Constants
+        const COL_GAP = 500;
+        NODE_ID = 0;
+
+        // =============================================================================
+        // Utility Functions
+        // =============================================================================
+
+        /**
+         * Escape HTML to prevent XSS attacks
+         * @param {string} text - Text to escape
+         * @returns {string} Escaped text
+         */
+        function escape(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        /**
+         * Generate unique node ID
+         * @returns {number} Unique node identifier
+         */
+        function generateNodeId() {
+            return ++NODE_ID;
+        }
+
+        // =============================================================================
+        // Node Management
+        // =============================================================================
+
+        /**
+         * Create a new query node element
+         * @param {Object} config - Node configuration
+         * @returns {Object} Node object with DOM elements and data
+         */
+        function createQueryNode(config) {
+            const { wx, wy, query, parentId, isRoot } = config;
+            const id = generateNodeId();
+            
+            // Create main node element
+            const nodeEl = document.createElement('div');
+            nodeEl.className = `qnode ${isRoot ? 'root' : ''}`;
+            nodeEl.style.left = `${wx}px`;
+            nodeEl.style.top = `${wy}px`;
+            nodeEl.dataset.nodeId = id;
+            
+            // Create node header
+            const header = document.createElement('div');
+            header.className = 'qnode-header';
+            header.innerHTML = `
+                <div class="qnode-label">${isRoot ? 'Root Query' : 'Follow-up'}</div>
+                <div class="qnode-query">${escape(query)}</div>
+            `;
+            
+            // Create tab bar and panels
+            const tabBar = document.createElement('div');
+            tabBar.className = 'tab-bar';
+            
+            const panels = document.createElement('div');
+            panels.className = 'panels';
+            
+            // Add loading state
+            panels.innerHTML = '<div class="loading">Searching</div>';
+            
+            // Assemble node
+            nodeEl.appendChild(header);
+            nodeEl.appendChild(tabBar);
+            nodeEl.appendChild(panels);
+            
+            // Add to world
+            elements.world.appendChild(nodeEl);
+            
+            // Create node object
+            const node = {
+                id,
+                wx,
+                wy,
+                query,
+                parentId,
+                isRoot,
+                element: nodeEl,
+                header,
+                tabBar,
+                panels,
+                results: null,
+                h: () => nodeEl.offsetHeight
+            };
+            
+            app.nodes.push(node);
+            return node;
+        }
+
+        /**
+         * Populate node with search results
+         * @param {Object} node - Target node
+         * @param {Array} results - Search results
+         */
+        function populateResults(node, results) {
+            node.results = results;
+            const { tabBar, panels } = node;
+
+            // Clear loading state
+            tabBar.innerHTML = '';
+            panels.innerHTML = '';
+
+            // Create tabs for each result
+            results.forEach((result, index) => {
+                const tab = document.createElement('div');
+                tab.className = `tab ${index === 0 ? 'active' : ''}`;
+                
+                // Create short tab label (first 3 words)
+                const shortTitle = result.title.split(' ').slice(0, 3).join(' ');
+                tab.textContent = shortTitle;
+                tab.title = result.title;
+                
+                tab.addEventListener('click', () => switchTab(node, index));
+                tabBar.appendChild(tab);
+            });
+
+            // Create result panels
+            results.forEach((result, index) => {
+                const panel = document.createElement('div');
+                panel.className = `tab-panel ${index === 0 ? 'active' : ''}`;
+                panel.dataset.idx = index;
+                
+                panel.innerHTML = `
+                    <div class="result-url">${escape(result.url)}</div>
+                    <div class="result-snippet">${escape(result.snippet)}</div>
+                    <div class="followup-area">
+                        <div class="followup-area-label">▸ Follow-up on this result</div>
+                        <div class="followup-row">
+                            <textarea class="followup-input" rows="2" placeholder="Ask a follow-up question…"></textarea>
+                            <button class="followup-btn">ASK →</button>
+                        </div>
+                    </div>
+                `;
+                
+                // Wire follow-up functionality
+                const textarea = panel.querySelector('.followup-input');
+                const button = panel.querySelector('.followup-btn');
+                
+                button.addEventListener('click', () => {
+                    const followupQuery = textarea.value.trim();
+                    if (!followupQuery) return;
+                    
+                    button.disabled = true;
+                    button.textContent = '…';
+                    spawnChildNode(node, followupQuery);
+                });
+                
+                textarea.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                        event.preventDefault();
+                        button.click();
+                    }
+                });
+                
+                panels.appendChild(panel);
+            });
+        }
+
+        /**
+         * Switch between result tabs
+         * @param {Object} node - Parent node
+         * @param {number} activeIndex - Target tab index
+         */
+        function switchTab(node, activeIndex) {
+            const tabs = node.tabBar.querySelectorAll('.tab');
+            const panels = node.panels.querySelectorAll('.tab-panel');
+            
+            tabs.forEach((tab, index) => {
+                tab.classList.toggle('active', index === activeIndex);
+            });
+            
+            panels.forEach((panel, index) => {
+                panel.classList.toggle('active', index === activeIndex);
+            });
+        }
+
+        // =============================================================================
+        // Edge Management
+        // =============================================================================
+
+        /**
+         * Draw edge between two nodes
+         * @param {Object} fromNode - Source node
+         * @param {Object} toNode - Target node
+         */
+        function drawEdge(fromNode, toNode) {
+            const edge = {
+                from: fromNode.id,
+                to: toNode.id,
+                element: null
+            };
+            
+            app.edges.push(edge);
+            updateEdge(edge);
+        }
+
+        /**
+         * Update edge position
+         * @param {Object} edge - Edge to update
+         */
+        function updateEdge(edge) {
+            const fromNode = app.nodes.find(n => n.id === edge.from);
+            const toNode = app.nodes.find(n => n.id === edge.to);
+            
+            if (!fromNode || !toNode) return;
+            
+            const x1 = fromNode.wx + 360;
+            const y1 = fromNode.wy + fromNode.h() / 2;
+            const x2 = toNode.wx;
+            const y2 = toNode.wy + toNode.h() / 2;
+            
+            const path = `M ${x1} ${y1} C ${x1 + 80} ${y1}, ${x2 - 80} ${y2}, ${x2} ${y2}`;
+            
+            if (!edge.element) {
+                edge.element = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                edge.element.classList.add('edge', 'child');
+                elements.svgLayer.appendChild(edge.element);
+            }
+            
+            edge.element.setAttribute('d', path);
+        }
+
+        /**
+         * Update all edges connected to a node
+         * @param {number} nodeId - Node identifier
+         */
+        function updateEdgesForNode(nodeId) {
+            app.edges
+                .filter(edge => edge.from === nodeId || edge.to === nodeId)
+                .forEach(updateEdge);
+        }
+
+        // =============================================================================
+        // Layout Management
+        // =============================================================================
+
+        /**
+         * Calculate child node position
+         * @param {Object} parentNode - Parent node
+         * @returns {Object} Position coordinates
+         */
+        function getChildPosition(parentNode) {
+            return {
+                x: parentNode.wx + parentNode.element.offsetWidth + 120,
+                y: parentNode.wy
+            };
+        }
+
+        // =============================================================================
+        // Search Functionality
+        // =============================================================================
+
+        /**
+         * Perform search and create node
+         * @param {string} query - Search query
+         * @param {Object} parentNode - Parent node for follow-up searches
+         * @param {boolean} isRoot - Whether this is a root search
+         */
+        async function doSearch(query, parentNode = null, isRoot = false) {
+            let wx, wy;
+            
+            if (isRoot) {
+                // Position root nodes in vertical column
+                const rootNodes = app.nodes.filter(n => !n.parentId);
+                wx = rootNodes.length === 0 ? 0 : app.columnX;
+                wy = 0;
+                app.columnX = wx + COL_GAP;
+            } else {
+                const pos = getChildPosition(parentNode);
+                wx = pos.x;
+                wy = pos.y;
+            }
+            
+            const node = createQueryNode({ wx, wy, query, parentId: parentNode?.id, isRoot });
+            
+            if (parentNode) {
+                drawEdge(parentNode, node);
+                flyTo(wx + 180, wy + node.h() / 2, Math.max(app.scale, 0.7));
+            } else {
+                flyTo(wx + 180, wy + 80, Math.max(app.scale, 0.8));
+            }
+            
+            try {
+                // Fetch search results from backend API
+                const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+                const results = await response.json();
+                
+                // Transform results to expected format
+                const formattedResults = results.slice(0, 5).map(result => ({
+                    title: result.title,
+                    url: result.href,
+                    snippet: result.body
+                }));
+                
+                populateResults(node, formattedResults);
+                
+            } catch (error) {
+                console.error('Search failed:', error);
+                
+                // Fallback results
+                const fallbackResults = Array.from({ length: 5 }, (_, index) => ({
+                    title: `${query} — Result ${index + 1}`,
+                    url: `https://example.com/${query.toLowerCase().replace(/\s+/g, '-')}-${index + 1}`,
+                    snippet: `This result covers important aspects of "${query}". It provides detailed information and context relevant to your search.`
+                }));
+                
+                populateResults(node, fallbackResults);
+            }
+            
+            // Auto-fit after results load
+            if (isRoot) {
+                setTimeout(fitAll, 300);
+            } else {
+                setTimeout(() => updateEdgesForNode(node.id), 300);
+            }
+        }
+
+        /**
+         * Create child node with follow-up query
+         * @param {Object} parentNode - Parent node
+         * @param {string} query - Follow-up query
+         */
+        function spawnChildNode(parentNode, query) {
+            doSearch(query, parentNode, false);
+        }
+
+        // =============================================================================
+        // Navigation Controls
+        // =============================================================================
+
+        /**
+         * Fly to specific coordinates
+         * @param {number} x - Target X coordinate
+         * @param {number} y - Target Y coordinate
+         * @param {number} targetScale - Target zoom level
+         */
+        function flyTo(x, y, targetScale) {
+            const duration = 800;
+            const startX = app.tx;
+            const startY = app.ty;
+            const startScale = app.scale;
+            
+            const endX = window.innerWidth / 2 - x * targetScale;
+            const endY = window.innerHeight / 2 - y * targetScale;
+            
+            const startTime = performance.now();
+            
+            function animate(currentTime) {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const eased = 1 - Math.pow(1 - progress, 3); // Ease-out cubic
+                
+                app.tx = startX + (endX - startX) * eased;
+                app.ty = startY + (endY - startY) * eased;
+                app.scale = startScale + (targetScale - startScale) * eased;
+                
+                applyTransform();
+                
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                }
+            }
+            
+            requestAnimationFrame(animate);
+        }
+
+        /**
+         * Fit all nodes in view
+         */
+        function fitAll() {
+            if (app.nodes.length === 0) return;
+            
+            let minX = Infinity, minY = Infinity;
+            let maxX = -Infinity, maxY = -Infinity;
+            
+            app.nodes.forEach(node => {
+                const nodeRight = node.wx + node.element.offsetWidth;
+                const nodeBottom = node.wy + node.h();
+                
+                minX = Math.min(minX, node.wx);
+                minY = Math.min(minY, node.wy);
+                maxX = Math.max(maxX, nodeRight);
+                maxY = Math.max(maxY, nodeBottom);
+            });
+            
+            const contentWidth = maxX - minX;
+            const contentHeight = maxY - minY;
+            const padding = 100;
+            
+            const scaleX = (window.innerWidth - padding * 2) / contentWidth;
+            const scaleY = (window.innerHeight - padding * 2) / contentHeight;
+            const targetScale = Math.min(scaleX, scaleY, 1);
+            
+            const centerX = (minX + maxX) / 2;
+            const centerY = (minY + maxY) / 2;
+            
+            app.tx = window.innerWidth / 2 - centerX * targetScale;
+            app.ty = window.innerHeight / 2 - centerY * targetScale;
+            app.scale = targetScale;
+            
+            applyTransform();
+        }
+
+        /**
+         * Apply current transformation to world
+         */
+        function applyTransform() {
+            elements.world.style.transform = `translate(${app.tx}px, ${app.ty}px) scale(${app.scale})`;
+        }
+
+        // =============================================================================
+        // Event Handlers
+        // =============================================================================
+
+        /**
+         * Handle landing page form submission
+         * @param {Event} event - Submit event
+         * @returns {boolean} Prevent default form submission
+         */
+        function handleLandingSubmit(event) {
+            event.preventDefault();
+            const query = elements.landingInput.value.trim();
+            if (!query) return;
+            
+            launchSearch(query);
+        }
+
+        /**
+         * Handle topbar form submission
+         * @param {Event} event - Submit event
+         * @returns {boolean} Prevent default form submission
+         */
+        function handleTopbarSubmit(event) {
+            event.preventDefault();
+            const query = elements.tbInput.value.trim();
+            if (!query) return;
+            
+            elements.tbInput.value = '';
+            doSearch(query, null, true);
+        }
+
+        /**
+         * Launch initial search
+         * @param {string} query - Search query
+         */
+        function launchSearch(query) {
+            if (!app.started) {
+                app.started = true;
+                elements.landing.classList.add('gone');
+                elements.topbar.classList.add('show');
+                
+                // Initialize world center
+                app.tx = window.innerWidth / 2 - 180;
+                app.ty = window.innerHeight / 2 - 100;
+                applyTransform();
+            }
+            
+            elements.landingInput.value = '';
+            doSearch(query, null, true);
+        }
+
+        /**
+         * Handle mouse wheel zoom
+         * @param {WheelEvent} event - Wheel event
+         */
+        function handleWheel(event) {
+            event.preventDefault();
+            
+            const delta = event.deltaY > 0 ? 0.9 : 1.1;
+            const newScale = Math.max(0.1, Math.min(3, app.scale * delta));
+            
+            const mouseX = event.clientX;
+            const mouseY = event.clientY;
+            
+            const worldX = (mouseX - app.tx) / app.scale;
+            const worldY = (mouseY - app.ty) / app.scale;
+            
+            app.scale = newScale;
+            
+            app.tx = mouseX - worldX * app.scale;
+            app.ty = mouseY - worldY * app.scale;
+            
+            applyTransform();
+        }
+
+        /**
+         * Handle mouse drag start
+         * @param {MouseEvent} event - Mouse event
+         */
+        function handleMouseDown(event) {
+            if (event.target.closest('.qnode')) return;
+            
+            app.isDragging = true;
+            app.dragStart.x = event.clientX - app.tx;
+            app.dragStart.y = event.clientY - app.ty;
+            
+            document.body.style.cursor = 'grabbing';
+        }
+
+        /**
+         * Handle mouse drag
+         * @param {MouseEvent} event - Mouse event
+         */
+        function handleMouseMove(event) {
+            if (!app.isDragging) return;
+            
+            app.tx = event.clientX - app.dragStart.x;
+            app.ty = event.clientY - app.dragStart.y;
+            
+            applyTransform();
+        }
+
+        /**
+         * Handle mouse drag end
+         */
+        function handleMouseUp() {
+            app.isDragging = false;
+            document.body.style.cursor = 'default';
+        }
+
+        // =============================================================================
+        // Application Initialization
+        // =============================================================================
+
+        /**
+         * Initialize application event listeners
+         */
+        function initializeApp() {
+            // Canvas controls
+            elements.world.addEventListener('wheel', handleWheel, { passive: false });
+            document.addEventListener('mousedown', handleMouseDown);
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', handleMouseUp);
+            
+            // Keyboard shortcuts
+            document.addEventListener('keydown', (event) => {
+                if (event.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+                    event.preventDefault();
+                    elements.landingInput.focus();
+                }
+            });
+            
+            // Window resize handling
+            window.addEventListener('resize', () => {
+                if (app.nodes.length > 0) {
+                    fitAll();
+                }
+            });
+        }
+
+        // =============================================================================
+        // Start Application
+        // =============================================================================
+
+        // Initialize when DOM is ready
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initializeApp);
+        } else {
+            initializeApp();
+        }
+    </script>
+</body>
+</html>
