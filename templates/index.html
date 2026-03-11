@@ -686,7 +686,8 @@
                     
                     button.disabled = true;
                     button.textContent = '…';
-                    spawnChildNode(node, followupQuery);
+                    // Create as separate root query instead of child
+                    doSearch(followupQuery, null, true);
                 });
                 
                 textarea.addEventListener('keydown', (event) => {
@@ -748,20 +749,23 @@
             
             if (!fromNode || !toNode) return;
             
-            const x1 = fromNode.wx + 360;
-            const y1 = fromNode.wy + fromNode.h() / 2;
-            const x2 = toNode.wx;
-            const y2 = toNode.wy + toNode.h() / 2;
-            
-            const path = `M ${x1} ${y1} C ${x1 + 80} ${y1}, ${x2 - 80} ${y2}, ${x2} ${y2}`;
-            
-            if (!edge.element) {
-                edge.element = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                edge.element.classList.add('edge', 'child');
-                elements.svgLayer.appendChild(edge.element);
-            }
-            
-            edge.element.setAttribute('d', path);
+            // Wait a bit for nodes to be fully rendered
+            setTimeout(() => {
+                const x1 = fromNode.wx + fromNode.element.offsetWidth;
+                const y1 = fromNode.wy + fromNode.element.offsetHeight / 2;
+                const x2 = toNode.wx;
+                const y2 = toNode.wy + toNode.element.offsetHeight / 2;
+                
+                const path = `M ${x1} ${y1} C ${x1 + 80} ${y1}, ${x2 - 80} ${y2}, ${x2} ${y2}`;
+                
+                if (!edge.element) {
+                    edge.element = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    edge.element.classList.add('edge', 'child');
+                    elements.svgLayer.appendChild(edge.element);
+                }
+                
+                edge.element.setAttribute('d', path);
+            }, 100);
         }
 
         /**
@@ -853,9 +857,9 @@
             
             // Auto-fit after results load
             if (isRoot) {
-                setTimeout(fitAll, 300);
+                setTimeout(fitAll, 500);
             } else {
-                setTimeout(() => updateEdgesForNode(node.id), 300);
+                setTimeout(() => updateEdgesForNode(node.id), 500);
             }
         }
 
