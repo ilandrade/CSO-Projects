@@ -66,10 +66,10 @@
 
         #svg-layer {
             position: absolute;
-            left: -8000px;
-            top: -8000px;
-            width: 16000px;
-            height: 16000px;
+            left: 0;
+            top: 0;
+            width: 32000px;
+            height: 32000px;
             pointer-events: none;
             overflow: visible;
         }
@@ -77,28 +77,32 @@
         .edge {
             fill: none;
             stroke: var(--accent-blue);
-            stroke-width: 3;
+            stroke-width: 4;
             stroke-linecap: round;
             opacity: 0;
-            animation: preziEdgeAppear 1s ease-out 0.5s forwards;
+            animation: preziEdgeAppear 1.2s ease-out 0.3s forwards;
+            filter: drop-shadow(0 2px 4px rgba(66,133,244,0.3));
         }
 
         .edge.child {
             stroke: var(--accent-blue);
-            stroke-width: 3;
-            opacity: 0.8;
-            stroke-dasharray: 8 12;
-            animation: preziEdgeFlow 3s linear infinite, preziEdgeAppear 1s ease-out 0.5s forwards;
+            stroke-width: 4;
+            opacity: 0.9;
+            stroke-dasharray: 10 15;
+            animation: preziEdgeFlow 2s linear infinite, preziEdgeAppear 1.2s ease-out 0.3s forwards;
+            filter: drop-shadow(0 2px 6px rgba(66,133,244,0.4));
         }
 
         @keyframes preziEdgeAppear {
             from {
                 opacity: 0;
                 stroke-dashoffset: 100;
+                stroke-width: 8;
             }
             to {
-                opacity: 0.8;
+                opacity: 0.9;
                 stroke-dashoffset: 0;
+                stroke-width: 4;
             }
         }
 
@@ -107,7 +111,7 @@
                 stroke-dashoffset: 0;
             }
             to {
-                stroke-dashoffset: -20;
+                stroke-dashoffset: -25;
             }
         }
 
@@ -800,14 +804,16 @@
             
             if (!fromNode || !toNode) return;
             
-            // Wait a bit for nodes to be fully rendered
+            // Wait for nodes to be fully rendered before drawing
             setTimeout(() => {
-                const x1 = fromNode.wx + fromNode.element.offsetWidth;
-                const y1 = fromNode.wy + fromNode.element.offsetHeight / 2;
+                const x1 = fromNode.wx + (fromNode.element.offsetWidth || 380);
+                const y1 = fromNode.wy + (fromNode.element.offsetHeight || 300) / 2;
                 const x2 = toNode.wx;
-                const y2 = toNode.wy + toNode.element.offsetHeight / 2;
+                const y2 = toNode.wy + (toNode.element.offsetHeight || 300) / 2;
                 
-                const path = `M ${x1} ${y1} C ${x1 + 80} ${y1}, ${x2 - 80} ${y2}, ${x2} ${y2}`;
+                const cx1 = x1 + 100;
+                const cx2 = x2 - 100;
+                const path = `M ${x1} ${y1} C ${cx1} ${y1}, ${cx2} ${y2}, ${x2} ${y2}`;
                 
                 if (!edge.element) {
                     edge.element = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -816,7 +822,7 @@
                 }
                 
                 edge.element.setAttribute('d', path);
-            }, 100);
+            }, 300);
         }
 
         /**
@@ -832,6 +838,60 @@
         // =============================================================================
         // Layout Management
         // =============================================================================
+
+        /**
+         * Find available position for new node (avoid overlaps)
+         * @returns {Object} Position coordinates
+         */
+        function findAvailablePosition(parentNode = null, isRoot = false) {
+            const nodeWidth = 430;  // 380px width + 50px margin
+            const nodeHeight = 350; // Approximate height + margin
+            
+            // Build candidate list: prefer near parent for child nodes
+            const candidates = [];
+            
+            if (!isRoot && parentNode) {
+                // Try right, below-right, above-right, below, above of parent
+                const px = parentNode.wx;
+                const py = parentNode.wy;
+                candidates.push(
+                    { x: px + nodeWidth, y: py },
+                    { x: px + nodeWidth, y: py + nodeHeight },
+                    { x: px + nodeWidth, y: py - nodeHeight },
+                    { x: px, y: py + nodeHeight },
+                    { x: px, y: py - nodeHeight }
+                );
+            }
+            
+            // Add grid positions as fallback
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 6; col++) {
+                    candidates.push({
+                        x: col * nodeWidth,
+                        y: row * nodeHeight
+                    });
+                }
+            }
+            
+            // Return first candidate that doesn't overlap any existing node
+            for (const pos of candidates) {
+                let overlaps = false;
+                for (const node of app.nodes) {
+                    const noOverlap =
+                        pos.x + nodeWidth <= node.wx ||
+                        pos.x >= node.wx + nodeWidth ||
+                        pos.y + nodeHeight <= node.wy ||
+                        pos.y >= node.wy + nodeHeight;
+                    if (!noOverlap) {
+                        overlaps = true;
+                        break;
+                    }
+                }
+                if (!overlaps) return pos;
+            }
+            
+            return { x: app.nodes.length * nodeWidth, y: 0 };
+        }
 
         /**
          * Calculate child node position
@@ -858,17 +918,10 @@
         async function doSearch(query, parentNode = null, isRoot = false) {
             let wx, wy;
             
-            if (isRoot) {
-                // Position root nodes in vertical column with proper spacing
-                const rootNodes = app.nodes.filter(n => !n.parentId);
-                wx = rootNodes.length === 0 ? 0 : app.columnX;
-                wy = rootNodes.length * 150; // Stack vertically with 150px spacing
-                app.columnX = wx + COL_GAP;
-            } else {
-                const pos = getChildPosition(parentNode);
-                wx = pos.x;
-                wy = pos.y;
-            }
+            // Always find a non-overlapping position
+            const position = findAvailablePosition(parentNode, isRoot);
+            wx = position.x;
+            wy = position.y;
             
             const node = createQueryNode({ wx, wy, query, parentId: parentNode?.id, isRoot });
             
