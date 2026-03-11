@@ -42,20 +42,20 @@
         }
 
         body {
-            background: var(--bg-primary);
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
             font-family: 'Roboto', 'Arial', sans-serif;
             color: var(--text-primary);
             cursor: default;
+            overflow: hidden;
         }
 
-        /* =============================================================================
-           Canvas & Visualization Styles
-           ============================================================================= */
-        
         #canvas-root {
             position: fixed;
             inset: 0;
             overflow: hidden;
+            background: radial-gradient(circle at 20% 80%, rgba(66,133,244,0.1) 0%, transparent 50%),
+                        radial-gradient(circle at 80% 20%, rgba(66,133,244,0.05) 0%, transparent 50%),
+                        radial-gradient(circle at 40% 40%, rgba(66,133,244,0.03) 0%, transparent 50%);
         }
 
         #world {
@@ -76,19 +76,38 @@
 
         .edge {
             fill: none;
-            stroke: var(--border-medium);
-            stroke-width: 1.5;
-            stroke-dasharray: 6 10;
-            animation: dashMove 20s linear infinite;
+            stroke: var(--accent-blue);
+            stroke-width: 3;
+            stroke-linecap: round;
+            opacity: 0;
+            animation: preziEdgeAppear 1s ease-out 0.5s forwards;
         }
 
         .edge.child {
-            stroke: rgba(66,133,244,0.3);
+            stroke: var(--accent-blue);
+            stroke-width: 3;
+            opacity: 0.8;
+            stroke-dasharray: 8 12;
+            animation: preziEdgeFlow 3s linear infinite, preziEdgeAppear 1s ease-out 0.5s forwards;
         }
 
-        @keyframes dashMove {
+        @keyframes preziEdgeAppear {
+            from {
+                opacity: 0;
+                stroke-dashoffset: 100;
+            }
             to {
-                stroke-dashoffset: -320;
+                opacity: 0.8;
+                stroke-dashoffset: 0;
+            }
+        }
+
+        @keyframes preziEdgeFlow {
+            from {
+                stroke-dashoffset: 0;
+            }
+            to {
+                stroke-dashoffset: -20;
             }
         }
 
@@ -98,23 +117,31 @@
         
         .qnode {
             position: absolute;
-            width: 360px;
+            width: 380px;
             background: var(--bg-primary);
             border: 1px solid var(--border-medium);
-            border-radius: 8px;
+            border-radius: 12px;
             overflow: hidden;
-            box-shadow: var(--shadow-light);
-            animation: nodeAppear 0.5s cubic-bezier(0.34,1.56,0.64,1) both;
+            box-shadow: 0 4px 20px rgba(32,33,36,0.15);
+            animation: preziNodeAppear 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+            transform-origin: center;
         }
 
-        @keyframes nodeAppear {
-            from {
+        @keyframes preziNodeAppear {
+            0% {
                 opacity: 0;
-                transform: scale(0.6);
+                transform: scale(0.3) rotate(-5deg);
+                filter: blur(10px);
             }
-            to {
+            50% {
+                opacity: 0.8;
+                transform: scale(1.1) rotate(1deg);
+                filter: blur(2px);
+            }
+            100% {
                 opacity: 1;
-                transform: scale(1);
+                transform: scale(1) rotate(0deg);
+                filter: blur(0);
             }
         }
 
@@ -149,15 +176,16 @@
         /* Tab Navigation */
         .tab-bar {
             display: flex;
+            flex-wrap: wrap;
             padding: 0 6px;
-            gap: 2px;
+            gap: 4px;
             margin: 8px 0;
         }
 
         .tab {
-            flex: 1;
-            padding: 8px 4px;
-            font-size: 11px;
+            flex: 0 0 auto;
+            padding: 6px 10px;
+            font-size: 9px;
             text-align: center;
             border-radius: 4px;
             cursor: pointer;
@@ -165,6 +193,8 @@
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            line-height: 1.2;
+            max-width: 80px;
             color: var(--text-secondary);
         }
 
@@ -181,7 +211,7 @@
         /* Result Panels */
         .panels {
             position: relative;
-            height: 200px;
+            height: 240px;
         }
 
         .tab-panel {
@@ -217,20 +247,22 @@
         /* Follow-up Search */
         .followup-area {
             border-top: 1px solid var(--border-light);
-            padding-top: 10px;
+            padding-top: 8px;
+            margin-top: 8px;
         }
 
         .followup-area-label {
             font-size: 10px;
             color: var(--text-tertiary);
-            margin-bottom: 6px;
+            margin-bottom: 4px;
             text-transform: uppercase;
             letter-spacing: 0.05em;
         }
 
         .followup-row {
             display: flex;
-            gap: 8px;
+            gap: 6px;
+            align-items: flex-start;
         }
 
         .followup-input {
@@ -244,7 +276,9 @@
             caret-color: var(--accent-blue);
             outline: none;
             resize: none;
-            line-height: 1.5;
+            line-height: 1.3;
+            min-height: 40px;
+            max-height: 60px;
             transition: border-color 0.2s;
         }
 
@@ -649,10 +683,27 @@
                 const tab = document.createElement('div');
                 tab.className = `tab ${index === 0 ? 'active' : ''}`;
                 
-                // Create short tab label (first 3 words)
-                const shortTitle = result.title.split(' ').slice(0, 3).join(' ');
+                // Create a short summary from the title
+                let shortTitle = result.title;
+                
+                // Simple truncation approach for reliability
+                if (result.title.length > 12) {
+                    // Take first 2 words, or first 12 characters
+                    const words = result.title.split(' ');
+                    if (words.length >= 2) {
+                        shortTitle = words.slice(0, 2).join(' ');
+                        if (shortTitle.length > 12) {
+                            shortTitle = shortTitle.substring(0, 10) + '...';
+                        }
+                    } else {
+                        shortTitle = result.title.substring(0, 12) + '...';
+                    }
+                }
+                
+                console.log('Original:', result.title, 'Short:', shortTitle); // Debug log
+                
                 tab.textContent = shortTitle;
-                tab.title = result.title;
+                tab.title = result.title; // Full title on hover
                 
                 tab.addEventListener('click', () => switchTab(node, index));
                 tabBar.appendChild(tab);
@@ -668,10 +719,10 @@
                     <div class="result-url">${escape(result.url)}</div>
                     <div class="result-snippet">${escape(result.snippet)}</div>
                     <div class="followup-area">
-                        <div class="followup-area-label">▸ Follow-up on this result</div>
+                        <div class="followup-area-label">▸ Ask a related question</div>
                         <div class="followup-row">
-                            <textarea class="followup-input" rows="2" placeholder="Ask a follow-up question…"></textarea>
-                            <button class="followup-btn">ASK →</button>
+                            <textarea class="followup-input" rows="2" placeholder="Ask a related question…"></textarea>
+                            <button class="followup-btn">SEARCH →</button>
                         </div>
                     </div>
                 `;
@@ -686,8 +737,8 @@
                     
                     button.disabled = true;
                     button.textContent = '…';
-                    // Create as separate root query instead of child
-                    doSearch(followupQuery, null, true);
+                    // Create as child query of current node
+                    doSearch(followupQuery, node, false);
                 });
                 
                 textarea.addEventListener('keydown', (event) => {
@@ -808,10 +859,10 @@
             let wx, wy;
             
             if (isRoot) {
-                // Position root nodes in vertical column
+                // Position root nodes in vertical column with proper spacing
                 const rootNodes = app.nodes.filter(n => !n.parentId);
                 wx = rootNodes.length === 0 ? 0 : app.columnX;
-                wy = 0;
+                wy = rootNodes.length * 150; // Stack vertically with 150px spacing
                 app.columnX = wx + COL_GAP;
             } else {
                 const pos = getChildPosition(parentNode);
@@ -821,8 +872,14 @@
             
             const node = createQueryNode({ wx, wy, query, parentId: parentNode?.id, isRoot });
             
+            // Connect this new node to ALL existing nodes
+            app.nodes.forEach(existingNode => {
+                if (existingNode.id !== node.id) {
+                    drawEdge(existingNode, node);
+                }
+            });
+            
             if (parentNode) {
-                drawEdge(parentNode, node);
                 flyTo(wx + 180, wy + node.h() / 2, Math.max(app.scale, 0.7));
             } else {
                 flyTo(wx + 180, wy + 80, Math.max(app.scale, 0.8));
@@ -877,13 +934,13 @@
         // =============================================================================
 
         /**
-         * Fly to specific coordinates
+         * Fly to specific coordinates with Prezi-inspired cinematic movement
          * @param {number} x - Target X coordinate
          * @param {number} y - Target Y coordinate
          * @param {number} targetScale - Target zoom level
          */
         function flyTo(x, y, targetScale) {
-            const duration = 800;
+            const duration = 1200; // Longer for cinematic feel
             const startX = app.tx;
             const startY = app.ty;
             const startScale = app.scale;
@@ -896,7 +953,11 @@
             function animate(currentTime) {
                 const elapsed = currentTime - startTime;
                 const progress = Math.min(elapsed / duration, 1);
-                const eased = 1 - Math.pow(1 - progress, 3); // Ease-out cubic
+                
+                // Prezi-inspired easing - smooth start, fast middle, smooth end
+                const eased = progress < 0.5
+                    ? 2 * progress * progress
+                    : 1 - Math.pow(-2 * progress + 2, 2) / 2;
                 
                 app.tx = startX + (endX - startX) * eased;
                 app.ty = startY + (endY - startY) * eased;
@@ -1008,62 +1069,39 @@
         }
 
         /**
-         * Handle mouse wheel zoom
+         * Handle mouse wheel zoom - DISABLED
          * @param {WheelEvent} event - Wheel event
          */
         function handleWheel(event) {
+            // Disable zoom functionality
             event.preventDefault();
-            
-            const delta = event.deltaY > 0 ? 0.9 : 1.1;
-            const newScale = Math.max(0.1, Math.min(3, app.scale * delta));
-            
-            const mouseX = event.clientX;
-            const mouseY = event.clientY;
-            
-            const worldX = (mouseX - app.tx) / app.scale;
-            const worldY = (mouseY - app.ty) / app.scale;
-            
-            app.scale = newScale;
-            
-            app.tx = mouseX - worldX * app.scale;
-            app.ty = mouseY - worldY * app.scale;
-            
-            applyTransform();
+            return false;
         }
 
         /**
-         * Handle mouse drag start
+         * Handle mouse drag start - DISABLED
          * @param {MouseEvent} event - Mouse event
          */
         function handleMouseDown(event) {
-            if (event.target.closest('.qnode')) return;
-            
-            app.isDragging = true;
-            app.dragStart.x = event.clientX - app.tx;
-            app.dragStart.y = event.clientY - app.ty;
-            
-            document.body.style.cursor = 'grabbing';
+            // Disable drag functionality
+            return false;
         }
 
         /**
-         * Handle mouse drag
+         * Handle mouse drag - DISABLED
          * @param {MouseEvent} event - Mouse event
          */
         function handleMouseMove(event) {
-            if (!app.isDragging) return;
-            
-            app.tx = event.clientX - app.dragStart.x;
-            app.ty = event.clientY - app.dragStart.y;
-            
-            applyTransform();
+            // Disable drag functionality
+            return false;
         }
 
         /**
-         * Handle mouse drag end
+         * Handle mouse drag end - DISABLED
          */
         function handleMouseUp() {
-            app.isDragging = false;
-            document.body.style.cursor = 'default';
+            // Disable drag functionality
+            return false;
         }
 
         // =============================================================================
@@ -1088,11 +1126,10 @@
                 }
             });
             
-            // Window resize handling
+            // Window resize handling - DISABLED
             window.addEventListener('resize', () => {
-                if (app.nodes.length > 0) {
-                    fitAll();
-                }
+                // Keep fixed view - don't reposition on resize
+                return false;
             });
         }
 
