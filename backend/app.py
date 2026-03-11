@@ -10,7 +10,7 @@ Course: CS 178
 Date: March 2026
 """
 
-from flask import Flask, render_template, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 import os
 from ddgs import DDGS
@@ -22,8 +22,7 @@ from ddgs import DDGS
 
 app = Flask(
     __name__,
-    static_folder='../static',
-    template_folder='../templates'
+    static_folder='../static'
 )
 CORS(app)
 
@@ -35,12 +34,33 @@ CORS(app)
 @app.route('/')
 def index():
     """
-    Serve the main search interface.
+    Redirect root to Interface #2 (ORBIT node-based visualization).
+    """
+    return interface2()
+
+
+@app.route('/interface2')
+def interface2():
+    """
+    Serve Interface #2 - ORBIT node-based visualization.
+
+    Returns:
+        HTML file for the ORBIT search interface
+    """
+    interface2_dir = os.path.join(os.path.dirname(__file__), '..', 'interface2')
+    return send_from_directory(interface2_dir, 'index.html')
+
+
+@app.route('/interface1')
+def interface1():
+    """
+    Serve Interface #1 - Intent-First Search.
     
     Returns:
-        Rendered HTML template for the search interface
+        HTML file for the intent-first search interface
     """
-    return render_template('index.html')
+    interface1_dir = os.path.join(os.path.dirname(__file__), '..', 'interface1')
+    return send_from_directory(interface1_dir, 'index.html')
 
 
 @app.route('/api/search')

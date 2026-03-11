@@ -58,13 +58,18 @@
                         radial-gradient(circle at 40% 40%, rgba(66,133,244,0.03) 0%, transparent 50%);
         }
 
-        #world {
+        .tree-world {
             position: absolute;
             transform-origin: 0 0;
             will-change: transform;
+            display: none;
         }
 
-        #svg-layer {
+        .tree-world.active {
+            display: block;
+        }
+
+        .tree-svg-layer {
             position: absolute;
             left: 0;
             top: 0;
@@ -406,6 +411,45 @@
            Top Navigation Bar
            ============================================================================= */
         
+        #tree-tabs {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            flex: 1;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        #tree-tabs::-webkit-scrollbar { display: none; }
+
+        .tree-tab {
+            flex: 0 0 auto;
+            padding: 5px 14px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-medium);
+            border-radius: 20px;
+            font-size: 12px;
+            font-family: 'Roboto', sans-serif;
+            color: var(--text-secondary);
+            cursor: pointer;
+            white-space: nowrap;
+            max-width: 160px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: all 0.2s;
+        }
+
+        .tree-tab.active {
+            background: var(--accent-blue);
+            color: #fff;
+            border-color: var(--accent-blue);
+        }
+
+        .tree-tab:hover:not(.active) {
+            background: var(--accent-blue-dim);
+            color: var(--accent-blue);
+        }
+
         #topbar {
             position: fixed;
             top: 0;
@@ -504,9 +548,7 @@
        ============================================================================= -->
     
     <div id="canvas-root">
-        <div id="world">
-            <svg id="svg-layer"></svg>
-        </div>
+        <!-- Tree worlds are dynamically injected here -->
     </div>
 
     <!-- =============================================================================
@@ -528,8 +570,9 @@
     
     <div id="topbar">
         <div class="tb-logo">ORBIT</div>
+        <div id="tree-tabs"></div>
         <form class="tb-form" onsubmit="return handleTopbarSubmit(event)">
-            <input id="tb-input" type="text" placeholder="Search..." autocomplete="off">
+            <input id="tb-input" type="text" placeholder="New query..." autocomplete="off">
         </form>
     </div>
 
@@ -555,14 +598,8 @@
         // =============================================================================
 
         const app = {
-            nodes: [],
-            edges: [],
-            scale: 1,
-            tx: 0,
-            ty: 0,
-            isDragging: false,
-            dragStart: { x: 0, y: 0 },
-            columnX: 0,
+            trees: [],
+            activeTree: null,
             started: false
         };
 
@@ -570,15 +607,69 @@
         const elements = {
             landing: document.getElementById('landing'),
             topbar: document.getElementById('topbar'),
-            world: document.getElementById('world'),
-            svgLayer: document.getElementById('svg-layer'),
+            canvasRoot: document.getElementById('canvas-root'),
+            treeTabs: document.getElementById('tree-tabs'),
             landingInput: document.getElementById('landing-input'),
             tbInput: document.getElementById('tb-input')
         };
 
         // Constants
         const COL_GAP = 500;
-        NODE_ID = 0;
+        let NODE_ID = 0;
+
+        // =============================================================================
+        // Tree Management
+        // =============================================================================
+
+        function createTree(query) {
+            // Build world div for this tree
+            const world = document.createElement('div');
+            world.className = 'tree-world';
+            
+            const svgLayer = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svgLayer.classList.add('tree-svg-layer');
+            world.appendChild(svgLayer);
+            elements.canvasRoot.appendChild(world);
+
+            const tree = {
+                id: ++NODE_ID,
+                query,
+                nodes: [],
+                edges: [],
+                world,
+                svgLayer,
+                scale: 1,
+                tx: 0,
+                ty: 0,
+                tabEl: null
+            };
+
+            // Create tab button
+            const tab = document.createElement('button');
+            tab.className = 'tree-tab';
+            tab.textContent = query;
+            tab.title = query;
+            tab.addEventListener('click', () => switchToTree(tree));
+            elements.treeTabs.appendChild(tab);
+            tree.tabEl = tab;
+
+            app.trees.push(tree);
+            switchToTree(tree);
+            return tree;
+        }
+
+        function switchToTree(tree) {
+            // Hide all worlds, deactivate all tabs
+            app.trees.forEach(t => {
+                t.world.classList.remove('active');
+                t.tabEl.classList.remove('active');
+            });
+            // Show selected
+            tree.world.classList.add('active');
+            tree.tabEl.classList.add('active');
+            app.activeTree = tree;
+            applyTransform();
+        }
 
         // =============================================================================
         // Utility Functions
@@ -646,8 +737,8 @@
             nodeEl.appendChild(tabBar);
             nodeEl.appendChild(panels);
             
-            // Add to world
-            elements.world.appendChild(nodeEl);
+            // Add to active tree's world
+            app.activeTree.world.appendChild(nodeEl);
             
             // Create node object
             const node = {
@@ -665,7 +756,7 @@
                 h: () => nodeEl.offsetHeight
             };
             
-            app.nodes.push(node);
+            app.activeTree.nodes.push(node);
             return node;
         }
 
@@ -790,7 +881,7 @@
                 element: null
             };
             
-            app.edges.push(edge);
+            app.activeTree.edges.push(edge);
             updateEdge(edge);
         }
 
@@ -799,8 +890,9 @@
          * @param {Object} edge - Edge to update
          */
         function updateEdge(edge) {
-            const fromNode = app.nodes.find(n => n.id === edge.from);
-            const toNode = app.nodes.find(n => n.id === edge.to);
+            const tree = app.activeTree;
+            const fromNode = tree.nodes.find(n => n.id === edge.from);
+            const toNode = tree.nodes.find(n => n.id === edge.to);
             
             if (!fromNode || !toNode) return;
             
@@ -818,7 +910,7 @@
                 if (!edge.element) {
                     edge.element = document.createElementNS('http://www.w3.org/2000/svg', 'path');
                     edge.element.classList.add('edge', 'child');
-                    elements.svgLayer.appendChild(edge.element);
+                    tree.svgLayer.appendChild(edge.element);
                 }
                 
                 edge.element.setAttribute('d', path);
@@ -830,7 +922,7 @@
          * @param {number} nodeId - Node identifier
          */
         function updateEdgesForNode(nodeId) {
-            app.edges
+            app.activeTree.edges
                 .filter(edge => edge.from === nodeId || edge.to === nodeId)
                 .forEach(updateEdge);
         }
@@ -844,14 +936,13 @@
          * @returns {Object} Position coordinates
          */
         function findAvailablePosition(parentNode = null, isRoot = false) {
-            const nodeWidth = 430;  // 380px width + 50px margin
-            const nodeHeight = 350; // Approximate height + margin
+            const nodes = app.activeTree.nodes;
+            const nodeWidth = 430;
+            const nodeHeight = 350;
             
-            // Build candidate list: prefer near parent for child nodes
             const candidates = [];
             
             if (!isRoot && parentNode) {
-                // Try right, below-right, above-right, below, above of parent
                 const px = parentNode.wx;
                 const py = parentNode.wy;
                 candidates.push(
@@ -863,34 +954,26 @@
                 );
             }
             
-            // Add grid positions as fallback
             for (let row = 0; row < 8; row++) {
                 for (let col = 0; col < 6; col++) {
-                    candidates.push({
-                        x: col * nodeWidth,
-                        y: row * nodeHeight
-                    });
+                    candidates.push({ x: col * nodeWidth, y: row * nodeHeight });
                 }
             }
             
-            // Return first candidate that doesn't overlap any existing node
             for (const pos of candidates) {
                 let overlaps = false;
-                for (const node of app.nodes) {
+                for (const node of nodes) {
                     const noOverlap =
                         pos.x + nodeWidth <= node.wx ||
                         pos.x >= node.wx + nodeWidth ||
                         pos.y + nodeHeight <= node.wy ||
                         pos.y >= node.wy + nodeHeight;
-                    if (!noOverlap) {
-                        overlaps = true;
-                        break;
-                    }
+                    if (!noOverlap) { overlaps = true; break; }
                 }
                 if (!overlaps) return pos;
             }
             
-            return { x: app.nodes.length * nodeWidth, y: 0 };
+            return { x: nodes.length * nodeWidth, y: 0 };
         }
 
         /**
@@ -925,17 +1008,17 @@
             
             const node = createQueryNode({ wx, wy, query, parentId: parentNode?.id, isRoot });
             
-            // Connect this new node to ALL existing nodes
-            app.nodes.forEach(existingNode => {
+            // Connect this new node to ALL existing nodes in the same tree
+            app.activeTree.nodes.forEach(existingNode => {
                 if (existingNode.id !== node.id) {
                     drawEdge(existingNode, node);
                 }
             });
             
             if (parentNode) {
-                flyTo(wx + 180, wy + node.h() / 2, Math.max(app.scale, 0.7));
+                flyTo(wx + 180, wy + node.h() / 2, Math.max(app.activeTree.scale, 0.7));
             } else {
-                flyTo(wx + 180, wy + 80, Math.max(app.scale, 0.8));
+                flyTo(wx + 180, wy + 80, Math.max(app.activeTree.scale, 0.8));
             }
             
             try {
@@ -993,10 +1076,11 @@
          * @param {number} targetScale - Target zoom level
          */
         function flyTo(x, y, targetScale) {
-            const duration = 1200; // Longer for cinematic feel
-            const startX = app.tx;
-            const startY = app.ty;
-            const startScale = app.scale;
+            const tree = app.activeTree;
+            const duration = 1000;
+            const startX = tree.tx;
+            const startY = tree.ty;
+            const startScale = tree.scale;
             
             const endX = window.innerWidth / 2 - x * targetScale;
             const endY = window.innerHeight / 2 - y * targetScale;
@@ -1006,21 +1090,17 @@
             function animate(currentTime) {
                 const elapsed = currentTime - startTime;
                 const progress = Math.min(elapsed / duration, 1);
-                
-                // Prezi-inspired easing - smooth start, fast middle, smooth end
                 const eased = progress < 0.5
                     ? 2 * progress * progress
                     : 1 - Math.pow(-2 * progress + 2, 2) / 2;
                 
-                app.tx = startX + (endX - startX) * eased;
-                app.ty = startY + (endY - startY) * eased;
-                app.scale = startScale + (targetScale - startScale) * eased;
+                tree.tx = startX + (endX - startX) * eased;
+                tree.ty = startY + (endY - startY) * eased;
+                tree.scale = startScale + (targetScale - startScale) * eased;
                 
                 applyTransform();
                 
-                if (progress < 1) {
-                    requestAnimationFrame(animate);
-                }
+                if (progress < 1) requestAnimationFrame(animate);
             }
             
             requestAnimationFrame(animate);
@@ -1030,35 +1110,27 @@
          * Fit all nodes in view
          */
         function fitAll() {
-            if (app.nodes.length === 0) return;
+            const tree = app.activeTree;
+            if (!tree || tree.nodes.length === 0) return;
             
             let minX = Infinity, minY = Infinity;
             let maxX = -Infinity, maxY = -Infinity;
             
-            app.nodes.forEach(node => {
-                const nodeRight = node.wx + node.element.offsetWidth;
-                const nodeBottom = node.wy + node.h();
-                
+            tree.nodes.forEach(node => {
                 minX = Math.min(minX, node.wx);
                 minY = Math.min(minY, node.wy);
-                maxX = Math.max(maxX, nodeRight);
-                maxY = Math.max(maxY, nodeBottom);
+                maxX = Math.max(maxX, node.wx + (node.element.offsetWidth || 380));
+                maxY = Math.max(maxY, node.wy + node.h());
             });
             
-            const contentWidth = maxX - minX;
-            const contentHeight = maxY - minY;
-            const padding = 100;
-            
-            const scaleX = (window.innerWidth - padding * 2) / contentWidth;
-            const scaleY = (window.innerHeight - padding * 2) / contentHeight;
+            const padding = 120;
+            const scaleX = (window.innerWidth - padding * 2) / (maxX - minX);
+            const scaleY = (window.innerHeight - padding * 2) / (maxY - minY);
             const targetScale = Math.min(scaleX, scaleY, 1);
             
-            const centerX = (minX + maxX) / 2;
-            const centerY = (minY + maxY) / 2;
-            
-            app.tx = window.innerWidth / 2 - centerX * targetScale;
-            app.ty = window.innerHeight / 2 - centerY * targetScale;
-            app.scale = targetScale;
+            tree.tx = window.innerWidth / 2 - ((minX + maxX) / 2) * targetScale;
+            tree.ty = window.innerHeight / 2 - ((minY + maxY) / 2) * targetScale;
+            tree.scale = targetScale;
             
             applyTransform();
         }
@@ -1067,7 +1139,9 @@
          * Apply current transformation to world
          */
         function applyTransform() {
-            elements.world.style.transform = `translate(${app.tx}px, ${app.ty}px) scale(${app.scale})`;
+            if (!app.activeTree) return;
+            const t = app.activeTree;
+            t.world.style.transform = `translate(${t.tx}px, ${t.ty}px) scale(${t.scale})`;
         }
 
         // =============================================================================
@@ -1098,6 +1172,7 @@
             if (!query) return;
             
             elements.tbInput.value = '';
+            createTree(query);
             doSearch(query, null, true);
         }
 
@@ -1110,14 +1185,10 @@
                 app.started = true;
                 elements.landing.classList.add('gone');
                 elements.topbar.classList.add('show');
-                
-                // Initialize world center
-                app.tx = window.innerWidth / 2 - 180;
-                app.ty = window.innerHeight / 2 - 100;
-                applyTransform();
             }
             
             elements.landingInput.value = '';
+            createTree(query);
             doSearch(query, null, true);
         }
 
@@ -1166,7 +1237,7 @@
          */
         function initializeApp() {
             // Canvas controls
-            elements.world.addEventListener('wheel', handleWheel, { passive: false });
+            elements.canvasRoot.addEventListener('wheel', handleWheel, { passive: false });
             document.addEventListener('mousedown', handleMouseDown);
             document.addEventListener('mousemove', handleMouseMove);
             document.addEventListener('mouseup', handleMouseUp);
