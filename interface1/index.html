@@ -137,13 +137,7 @@
             transform: scale(1.08) translateY(-4px);
         }
 
-        /* Absolute positions around the search bar */
-        .oval-maps     { top: -10px;  left: 260px; }
-        .oval-videos   { top: 30px;   left: 0px; }
-        .oval-shopping { top: 20px;   right: -10px; }
-        .oval-research { bottom: 20px; right: 0px; }
-        .oval-aimode   { bottom: 30px; left: 10px; }
-        .oval-curious  { bottom: -18px; left: 230px; }
+        /* Oval positions are set inline via JS */
 
         /* -------------------------------------------------------
            SEARCH BAR (inside orbit-container)
@@ -417,15 +411,9 @@
         <p class="stage-title">What kind of answer do you want?</p>
         <p class="stage-sub">Pick your intent, then search — get exactly what you mean.</p>
 
-        <div class="orbit-container">
+        <div class="orbit-container" id="orbit-container">
 
-            <!-- Mode ovals -->
-            <div class="oval oval-maps"     data-mode="maps">maps</div>
-            <div class="oval oval-videos"   data-mode="videos">videos</div>
-            <div class="oval oval-shopping" data-mode="shopping">shopping</div>
-            <div class="oval oval-research" data-mode="research">research</div>
-            <div class="oval oval-aimode"   data-mode="ai">AI mode</div>
-            <div class="oval oval-curious"  data-mode="curious">I'm feeling curious</div>
+            <!-- Ovals injected by JS -->
 
             <!-- Search bar -->
             <div class="search-wrap">
@@ -479,13 +467,35 @@
         const activeModes = new Set();
 
         const MODE_META = {
-            maps:     { label: 'Maps',      hint: 'Search for places, directions & locations',   suffix: ' location map directions' },
-            videos:   { label: 'Videos',    hint: 'Find tutorials, reviews & video content',      suffix: ' video tutorial' },
-            shopping: { label: 'Shopping',  hint: 'Find products, prices & where to buy',         suffix: ' buy price where to purchase' },
-            research: { label: 'Research',  hint: 'Surface papers, studies & expert sources',     suffix: ' research paper academic study' },
-            ai:       { label: 'AI Mode',   hint: 'Get explained, in-depth answers',              suffix: ' explained in depth how it works' },
-            curious:  { label: 'Curious',   hint: 'Surprise me with something interesting!',      suffix: '' }
+            maps:     { label: 'Maps',              hint: 'Search for places, directions & locations',  suffix: ' location map directions',          pos: { top: '-10px',  left: '260px'  } },
+            videos:   { label: 'Videos',            hint: 'Find tutorials, reviews & video content',    suffix: ' video tutorial',                   pos: { top: '30px',   left: '0px'    } },
+            shopping: { label: 'Shopping',          hint: 'Find products, prices & where to buy',       suffix: ' buy price where to purchase',      pos: { top: '20px',   right: '-10px' } },
+            research: { label: 'Research',          hint: 'Surface papers, studies & expert sources',   suffix: ' research paper academic study',    pos: { bottom: '20px',right: '0px'   } },
+            ai:       { label: 'AI Mode',           hint: 'Get explained, in-depth answers',             suffix: ' explained in depth how it works',  pos: { bottom: '30px',left: '10px'   } },
+            curious:  { label: "I'm feeling curious",hint: 'Surprise me with something interesting!',   suffix: '',                                  pos: { bottom: '-18px',left: '230px' } }
         };
+
+        // =========================================================
+        // Build ovals from MODE_META
+        // =========================================================
+        (function renderOvals() {
+            const container = document.getElementById('orbit-container');
+            const searchWrap = container.querySelector('.search-wrap');
+
+            Object.entries(MODE_META).forEach(([mode, meta]) => {
+                const oval = document.createElement('div');
+                oval.className = 'oval';
+                oval.dataset.mode = mode;
+                oval.textContent = meta.label;
+
+                // Apply position styles
+                Object.entries(meta.pos).forEach(([prop, val]) => {
+                    oval.style[prop] = val;
+                });
+
+                container.insertBefore(oval, searchWrap);
+            });
+        })();
 
         const CURIOUS_QUERIES = [
             'why does time pass faster as you age',
