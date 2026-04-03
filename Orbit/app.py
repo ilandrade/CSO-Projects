@@ -3,10 +3,6 @@ ORBIT Search Engine — Interface #2 Standalone Backend
 ======================================================
 Standalone Flask server for the ORBIT node-based visualization.
 Serves the interface and provides the /api/search endpoint.
-
-Author: Isabella Andrade
-Course: CS 178
-Date: March 2026
 """
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -23,11 +19,18 @@ BASE_DIR = os.path.dirname(__file__)
 
 @app.route('/')
 def index():
+    """Serve the single-page frontend."""
     return send_from_directory(BASE_DIR, 'index.html')
 
 
 @app.route('/api/search')
 def search():
+    """
+    Query parameter: ?q=<search term>
+    Returns a JSON array of up to 10 results, each with:
+      title, body (snippet), href (URL), source
+    Uses DuckDuckGo via the ddgs library — no API key required.
+    """
     query = request.args.get('q', '').strip()
 
     if not query:
@@ -54,6 +57,7 @@ def search():
 
 @app.errorhandler(404)
 def not_found(error):
+    """Return JSON 404 instead of the default HTML error page."""
     return jsonify({'error': 'Not Found'}), 404
 
 
